@@ -10,7 +10,7 @@
 
 ![Read-only](https://img.shields.io/badge/AWS%20access-read--only-brightgreen)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
-![Checks](https://img.shields.io/badge/checks-6-informational)
+![Checks](https://img.shields.io/badge/checks-8-informational)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 ![Types](https://img.shields.io/badge/mypy-strict-blue)
 ![Lint](https://img.shields.io/badge/lint-ruff%20%2B%20bandit-blue)
@@ -95,7 +95,7 @@ $ aws-waste-hunter scan --all-regions --format md
 flowchart LR
     A[Your credentials<br/>profile / SSO / role] --> B{Read-only guard<br/>Describe · List · Get}
     B --> C[Regions x accounts<br/>in parallel]
-    C --> D[6 checks]
+    C --> D[8 checks]
     P[AWS Price List API<br/>24h cache] --> D
     M[CloudWatch metrics<br/>hard cost cap] --> D
     D --> E[Report<br/>Markdown or JSON<br/>written 0600]
@@ -117,6 +117,8 @@ flowchart LR
 | `logs-no-retention` | CloudWatch log groups that never expire | low (no savings figure) |
 | `nat-idle` | NAT gateways that moved 0 bytes in 7 days | medium |
 | `lb-idle` | ALBs and NLBs with no traffic in 7 days | medium |
+| `snapshot-old` | Snapshots older than 90 days that no AMI uses | low |
+| `ami-unused` | AMIs older than 90 days that no instance uses, with their snapshots | low |
 
 Details, IAM actions and caveats for each check: **[docs/checks.md](docs/checks.md)**.
 
@@ -178,8 +180,8 @@ Read the full **[threat model](THREAT_MODEL.md)**. To report a vulnerability, se
 
 | Status | Item |
 |---|---|
-| ✅ Available | Six checks, live pricing, all regions in parallel, cross-account roles, Terraform role module, Docker image, PyPI releases |
-| 🚧 Next | `--redact` for shareable reports; Organizations account discovery; more checks (idle EC2 and RDS, old snapshots, S3 lifecycle) |
+| ✅ Available | Eight checks, live pricing, all regions in parallel, cross-account roles, Terraform role module, Docker image, PyPI releases |
+| 🚧 Next | `--redact` for shareable reports; Organizations account discovery; more checks (idle EC2 and RDS, S3 lifecycle) |
 | 🗓 Planned | GitHub Action and GitLab component; signed container images; optional AI summary (never detects, never acts) |
 
 ## Pro (planned)
