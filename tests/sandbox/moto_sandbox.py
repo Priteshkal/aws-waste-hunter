@@ -162,6 +162,7 @@ def scan_env(endpoint: str, home: Path) -> dict[str, str]:
     return {
         "PATH": os.environ.get("PATH", ""),
         "HOME": str(home),
+        "PYTHONPATH": os.environ.get("PYTHONPATH", ""),  # lets a source checkout run unpacked
         "AWS_ENDPOINT_URL": endpoint,
         "AWS_ACCESS_KEY_ID": "testing",
         "AWS_SECRET_ACCESS_KEY": "testing",
@@ -172,7 +173,7 @@ def scan_env(endpoint: str, home: Path) -> dict[str, str]:
     }
 
 
-def run_scan(endpoint: str, out: Path) -> int:
+def run_scan(endpoint: str, out: Path, fmt: str = "json") -> int:
     exe = Path(sys.executable).parent / "aws-waste-hunter"
     cmd = [
         str(exe) if exe.exists() else "aws-waste-hunter",
@@ -182,7 +183,7 @@ def run_scan(endpoint: str, out: Path) -> int:
         "--pricing",
         "offline",
         "--format",
-        "json",
+        fmt,
         "--output",
         str(out),
     ]
@@ -193,6 +194,7 @@ def run_scan(endpoint: str, out: Path) -> int:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--out", type=Path, default=Path("sandbox.report.json"))
+    p.add_argument("--format", choices=["json", "md"], default="json")
     p.add_argument(
         "--keep-running", action="store_true", help="leave the fake AWS up for manual poking"
     )
@@ -202,7 +204,7 @@ def main(argv=None) -> int:
     endpoint = f"http://127.0.0.1:{PORT}"
     try:
         seed(endpoint)
-        code = run_scan(endpoint, args.out)
+        code = run_scan(endpoint, args.out, args.format)
         print(f"scanner exit code {code}; report at {args.out}")
         if args.keep_running:
             input(f"fake AWS at {endpoint}; press Enter to stop")
