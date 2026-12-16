@@ -11,10 +11,17 @@ Every check is read-only. Its required IAM actions are listed here and must appe
 | `logs-no-retention` | CloudWatch log groups that never expire | No `retentionInDays` | Not estimated: depends on the retention you choose | low | `logs:DescribeLogGroups` |
 | `nat-idle` | NAT gateways carrying no traffic | `BytesOutToDestination` + `BytesInFromSource` sum to 0 over 7 days; gateway older than 7 days | Full hourly cost (list price) | medium | `ec2:DescribeNatGateways`, `cloudwatch:GetMetricData` |
 | `lb-idle` | ALBs and NLBs with no traffic | `ProcessedBytes` sums to 0 over 7 days; balancer older than 7 days | Full hourly cost (list price) | medium | `elasticloadbalancing:DescribeLoadBalancers`, `cloudwatch:GetMetricData` |
+| `snapshot-old` | EBS snapshots nothing seems to need | Completed, owned by you, older than 90 days, not behind any of your AMIs, not managed by AWS Backup | Snapshot size times $0.05/GB-month, an upper bound | low | `ec2:DescribeSnapshots`, `ec2:DescribeImages`, `sts:GetCallerIdentity` |
+| `ami-unused` | AMIs nobody launches | Available, owned by you, older than 90 days, no instance in the region (any state) uses it | Size of its EBS snapshots times $0.05/GB-month, an upper bound | low | `ec2:DescribeImages`, `ec2:DescribeInstances`, `sts:GetCallerIdentity` |
 
 ## Notes on each check
 - **`ebs-gp2-to-gp3`** only reports volumes in use. Unattached gp2 volumes are covered by
   `ebs-unattached`, so nothing is counted twice.
+- **`snapshot-old` and `ami-unused`** are low confidence on purpose. Snapshots bill for changed
+  blocks only, so the figure is a ceiling, not a forecast. An AMI can also be used by a launch
+  template, an Auto Scaling group or another account, none of which the scanner can see.
+  Snapshots behind any AMI are left to `ami-unused`, so nothing is counted twice. AWS Backup
+  recovery points and archive-tier snapshots are skipped.
 - **`logs-no-retention`** has no savings figure on purpose: the right retention depends on your
   compliance needs.
 - **Metric checks (`nat-idle`, `lb-idle`)** never judge a resource younger than the 7-day
@@ -25,8 +32,8 @@ Every check is read-only. Its required IAM actions are listed here and must appe
   charged against `--max-metrics` (default 200 per account and region, about $0.002) *before*
   it is made. When the cap is reached the check stops, keeps what it found, and reports an
   error.
-- **Dollar figures for metric checks** use us-east-1 list prices, so treat them as estimates.
+- **Dollar figures for metric checks and snapshots** use us-east-1 list prices, so treat them as estimates.
 
 ## What is not covered (yet)
-Idle EC2 and RDS, S3 lifecycle gaps, old snapshots and AMIs, ECR images, Savings Plans and
+Idle EC2 and RDS, S3 lifecycle gaps, ECR images, Savings Plans and
 Reserved Instance coverage, and EKS right-sizing. See the roadmap in the README.
