@@ -10,7 +10,7 @@
 
 ![Read-only](https://img.shields.io/badge/AWS%20access-read--only-brightgreen)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
-![Checks](https://img.shields.io/badge/checks-8-informational)
+![Checks](https://img.shields.io/badge/checks-9-informational)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 ![Types](https://img.shields.io/badge/mypy-strict-blue)
 ![Lint](https://img.shields.io/badge/lint-ruff%20%2B%20bandit-blue)
@@ -83,27 +83,29 @@ Reproduce it with `python tests/sandbox/moto_sandbox.py --format md`.
 $ aws-waste-hunter scan --regions us-east-1,eu-west-1 --format md
 ```
 
-**Estimated monthly savings: $305.58** (estimates, not a quote)
+**Estimated monthly savings: $366.48** (estimates, not a quote)
 
 Pricing: us-east-1: `offline-us-east-1-list-price`; eu-west-1: `offline-us-east-1-list-price`
 
 | Account | Region | Check | Resource | Reason | Cost/mo | Savings/mo | Confidence |
 |---|---|---|---|---|---:|---:|---|
-| 123456789012 | us-east-1 | ebs-unattached | `vol-f4e3b89f8f42a67c6` | 1000 GiB gp3 volume is not attached | $80.00 | $80.00 | high |
-| 123456789012 | us-east-1 | ebs-unattached | `vol-c43f04b4a3fd678d9` | 500 GiB gp3 volume is not attached | $40.00 | $40.00 | high |
-| 123456789012 | us-east-1 | ebs-gp2-to-gp3 | `vol-ff21872d4e4fe7bc3` | 2000 GiB gp2 volume could be gp3 | $200.00 | $40.00 | medium |
-| 123456789012 | us-east-1 | nat-idle | `nat-58a8b5f30a90c777d` | NAT gateway moved 0 bytes in the last 7 days | $32.85 | $32.85 | medium |
-| 123456789012 | eu-west-1 | nat-idle | `nat-4b5f518f0d5843b08` | NAT gateway moved 0 bytes in the last 7 days | $32.85 | $32.85 | medium |
-| 123456789012 | eu-west-1 | ebs-unattached | `vol-62153cd09d5688721` | 200 GiB gp2 volume is not attached | $20.00 | $20.00 | high |
+| 123456789012 | us-east-1 | ebs-unattached | `vol-3e7c71bc147564b5c` | 1000 GiB gp3 volume is not attached | $80.00 | $80.00 | high |
+| 123456789012 | us-east-1 | ec2-idle | `i-5f8cabd3fa1fd0c97` | t3.large instance peaked at under 5% CPU and moved under 35 MB in the last 7 days; about $60.74/month | $60.74 | $60.74 | medium |
+| 123456789012 | us-east-1 | ebs-unattached | `vol-51793aca5f06a5609` | 500 GiB gp3 volume is not attached | $40.00 | $40.00 | high |
+| 123456789012 | us-east-1 | ebs-gp2-to-gp3 | `vol-db323168b5c3e999c` | 2000 GiB gp2 volume could be gp3 | $200.00 | $40.00 | medium |
+| 123456789012 | us-east-1 | nat-idle | `nat-807ec78fd3984e82e` | NAT gateway moved 0 bytes in the last 7 days | $32.85 | $32.85 | medium |
+| 123456789012 | eu-west-1 | nat-idle | `nat-fc02b50e0940460b8` | NAT gateway moved 0 bytes in the last 7 days | $32.85 | $32.85 | medium |
+| 123456789012 | eu-west-1 | ebs-unattached | `vol-9dc7c44f031fb2caa` | 200 GiB gp2 volume is not attached | $20.00 | $20.00 | high |
 | 123456789012 | us-east-1 | lb-idle | `staging-api-alb` | application load balancer received no traffic in the last 7 days | $16.43 | $16.43 | medium |
 | 123456789012 | us-east-1 | lb-idle | `batch-ingest-nlb` | network load balancer received no traffic in the last 7 days | $16.43 | $16.43 | medium |
-| 123456789012 | us-east-1 | snapshot-old | `snap-8a3dd77a797f8670f` | 300 GiB snapshot from 2026-09-07 is older than 90 days and no AMI uses it | $15.00 | $15.00 | low |
-| 123456789012 | us-east-1 | eip-unassociated | `eipalloc-a835b7520e561f8c9` | Elastic IP is allocated but not associated | $3.65 | $3.65 | high |
-| 123456789012 | us-east-1 | eip-unassociated | `eipalloc-d112807926e8e0ebe` | Elastic IP is allocated but not associated | $3.65 | $3.65 | high |
-| 123456789012 | eu-west-1 | eip-unassociated | `eipalloc-c286dc52414d0355f` | Elastic IP is allocated but not associated | $3.65 | $3.65 | high |
-| 123456789012 | us-east-1 | ami-unused | `ami-9513893cb25078373` | AMI created 2026-09-07 is older than 90 days and no instance uses it; 1 snapshot(s), 15 GiB | $0.75 | $0.75 | low |
-| 123456789012 | us-east-1 | ebs-gp2-to-gp3 | `vol-26e6254b6840aba24` | 8 GiB gp2 volume could be gp3 | $0.80 | $0.16 | medium |
-| 123456789012 | us-east-1 | ebs-gp2-to-gp3 | `vol-37727623f4ecd21dc` | 8 GiB gp2 volume could be gp3 | $0.80 | $0.16 | medium |
+| 123456789012 | us-east-1 | snapshot-old | `snap-9f5784c9bf645000e` | 300 GiB snapshot from 2026-09-07 is older than 90 days and no AMI uses it | $15.00 | $15.00 | low |
+| 123456789012 | us-east-1 | eip-unassociated | `eipalloc-4faec93059d07cd36` | Elastic IP is allocated but not associated | $3.65 | $3.65 | high |
+| 123456789012 | us-east-1 | eip-unassociated | `eipalloc-f1fd93aa3163034f0` | Elastic IP is allocated but not associated | $3.65 | $3.65 | high |
+| 123456789012 | eu-west-1 | eip-unassociated | `eipalloc-9f5e8f73a8d4c1cc0` | Elastic IP is allocated but not associated | $3.65 | $3.65 | high |
+| 123456789012 | us-east-1 | ami-unused | `ami-b01c4e43273195be6` | AMI created 2026-09-07 is older than 90 days and no instance uses it; 1 snapshot(s), 15 GiB | $0.75 | $0.75 | low |
+| 123456789012 | us-east-1 | ebs-gp2-to-gp3 | `vol-7b2cb18d0b16efc00` | 8 GiB gp2 volume could be gp3 | $0.80 | $0.16 | medium |
+| 123456789012 | us-east-1 | ebs-gp2-to-gp3 | `vol-2a5550977e9b48fa3` | 8 GiB gp2 volume could be gp3 | $0.80 | $0.16 | medium |
+| 123456789012 | us-east-1 | ebs-gp2-to-gp3 | `vol-e57ac4be1cab77917` | 8 GiB gp2 volume could be gp3 | $0.80 | $0.16 | medium |
 | 123456789012 | us-east-1 | logs-no-retention | `/app/payments/prod` | Log group never expires (0.00 GiB stored) | $0.00 | n/a | low |
 | 123456789012 | us-east-1 | logs-no-retention | `/ecs/worker` | Log group never expires (0.00 GiB stored) | $0.00 | n/a | low |
 
@@ -111,17 +113,17 @@ The same scan as JSON (`--format json`), trimmed to one finding:
 
 ```json
 {
-  "total_estimated_monthly_savings_usd": 305.58,
+  "total_estimated_monthly_savings_usd": 366.48,
   "findings": [
     {
-      "check_id": "snapshot-old",
-      "resource_id": "snap-31058eabe023dac17",
+      "check_id": "ec2-idle",
+      "resource_id": "i-bbcb508324c44ac2d",
       "region": "us-east-1",
-      "reason": "300 GiB snapshot from 2026-09-07 is older than 90 days and no AMI uses it",
-      "recommendation": "Confirm it is not needed for restore or compliance, then delete it. Snapshots bill for changed blocks only, so the saving is at most this figure.",
-      "monthly_cost_usd": 15.0,
-      "estimated_savings_usd": 15.0,
-      "confidence": "low",
+      "reason": "t3.large instance peaked at under 5% CPU and moved under 35 MB in the last 7 days; about $60.74/month",
+      "recommendation": "Confirm no scheduled job or standby role needs it, then stop or terminate it, or move to a smaller type.",
+      "monthly_cost_usd": 60.74,
+      "estimated_savings_usd": 60.74,
+      "confidence": "medium",
       "account_id": "123456789012"
     }
   ]
@@ -136,7 +138,7 @@ Full example: [sample report](docs/sample-report.md).
 flowchart LR
     A[Your credentials<br/>profile / SSO / role] --> B{Read-only guard<br/>Describe · List · Get}
     B --> C[Regions x accounts<br/>in parallel]
-    C --> D[8 checks]
+    C --> D[9 checks]
     P[AWS Price List API<br/>24h cache] --> D
     M[CloudWatch metrics<br/>hard cost cap] --> D
     D --> E[Report<br/>Markdown or JSON<br/>written 0600]
@@ -159,6 +161,7 @@ flowchart LR
 | `nat-idle` | NAT gateways that moved 0 bytes in 7 days | medium |
 | `lb-idle` | ALBs and NLBs with no traffic in 7 days | medium |
 | `snapshot-old` | Snapshots older than 90 days that no AMI uses | low |
+| `ec2-idle` | Running instances with peak CPU under 5% and almost no network for 7 days | medium |
 | `ami-unused` | AMIs older than 90 days that no instance uses, with their snapshots | low |
 
 Details, IAM actions and caveats for each check: **[docs/checks.md](docs/checks.md)**.
@@ -221,8 +224,8 @@ Read the full **[threat model](THREAT_MODEL.md)**. To report a vulnerability, se
 
 | Status | Item |
 |---|---|
-| ✅ Available | Eight checks, live pricing, all regions in parallel, cross-account roles, Terraform role module, Docker image, PyPI releases |
-| 🚧 Next | `--redact` for shareable reports; Organizations account discovery; more checks (idle EC2 and RDS, S3 lifecycle) |
+| ✅ Available | Nine checks, live pricing, all regions in parallel, cross-account roles, Terraform role module, Docker image, PyPI releases |
+| 🚧 Next | `--redact` for shareable reports; Organizations account discovery; more checks (idle RDS, S3 lifecycle) |
 | 🗓 Planned | GitHub Action and GitLab component; signed container images; optional AI summary (never detects, never acts) |
 
 ## Pro (planned)

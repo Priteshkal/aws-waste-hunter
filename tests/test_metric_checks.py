@@ -9,6 +9,7 @@ import pytest
 from moto import mock_aws
 
 from aws_waste_hunter import metrics
+from aws_waste_hunter.checks.ec2_idle import IdleEc2Instances
 from aws_waste_hunter.checks.lb_idle import IdleLoadBalancers
 from aws_waste_hunter.checks.nat_idle import IdleNatGateways
 from aws_waste_hunter.metrics import MetricBudget, MetricBudgetExceeded
@@ -121,3 +122,82 @@ def test_budget_exhaustion_is_reported_and_keeps_partial_findings(
     assert len(res.findings) == 1
     assert len(res.errors) == 1 and "budget" in res.errors[0].message
     assert c.return_value.get_metric_data.call_count == 1  # never queried beyond the cap
+
+
+def _instance(kind: str = "t3.medium", tags: list[dict[str, str]] | None = None) -> str:
+    ec2 = boto3.client("ec2", region_name=REGION)
+    kwargs: dict[str, Any] = {"ImageId": "ami-1e749f67", "MinCount": 1, "MaxCount": 1}
+    if tags:
+        kwargs["TagSpecifications"] = [{"ResourceType": "instance", "Tags": tags}]
+    return str(ec2.run_instances(InstanceType=kind, **kwargs)["Instances"][0]["InstanceId"])
+
+
+def _metrics(cpu: float, network: float) -> Any:
+    def fake(**kw: Any) -> dict[str, Any]:
+        out = []
+        for q in kw["MetricDataQueries"]:
+            name = q["MetricStat"]["Metric"]["MetricName"]
+            out.append({"Id": q["Id"], "Values": [cpu if name == "CPUUtilization" else network]})
+        return {"MetricDataResults": out}
+
+    return fake
+
+
+def _ec2_old(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "aws_waste_hunter.checks.ec2_idle.lookback_start", lambda: datetime.now(timezone.utc)
+    )
+
+
+def _run_ec2(cpu: float, network: float) -> Any:
+    with patch.object(metrics, "client") as c:
+        c.return_value.get_metric_data.side_effect = _metrics(cpu, network)
+        return IdleEc2Instances().run(_session(), REGION, PRICES, MetricBudget())
+
+
+@mock_aws
+def test_idle_instance_found_with_dollar_math(monkeypatch: pytest.MonkeyPatch) -> None:
+    _ec2_old(monkeypatch)
+    inst = _instance("t3.medium")
+    findings = _run_ec2(cpu=1.2, network=1_000)
+    assert [f.resource_id for f in findings] == [inst]
+    assert findings[0].monthly_cost_usd == 30.37  # 0.0416 * 730
+    assert findings[0].confidence == "medium"
+
+
+@mock_aws
+def test_busy_cpu_or_network_is_not_idle(monkeypatch: pytest.MonkeyPatch) -> None:
+    _ec2_old(monkeypatch)
+    _instance()
+    assert _run_ec2(cpu=40.0, network=1_000) == []  # a spike is enough to keep it
+    assert _run_ec2(cpu=1.0, network=5e9) == []
+
+
+@mock_aws
+def test_new_and_autoscaled_instances_are_not_judged(monkeypatch: pytest.MonkeyPatch) -> None:
+    _instance()  # launched just now: no history
+    assert _run_ec2(cpu=0.0, network=0.0) == []
+    _ec2_old(monkeypatch)
+    _instance(tags=[{"Key": "aws:autoscaling:groupName", "Value": "web"}])
+    # the first instance is now old enough; the Auto Scaling member is still skipped
+    assert len(_run_ec2(cpu=0.0, network=0.0)) == 1
+
+
+@mock_aws
+def test_unknown_instance_type_is_reported_without_a_dollar_figure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ec2_old(monkeypatch)
+    _instance("x2idn.16xlarge")
+    f = _run_ec2(cpu=0.0, network=0.0)[0]
+    assert f.estimated_savings_usd is None and f.monthly_cost_usd == 0.0
+    assert "price not in table" in f.reason
+
+
+@mock_aws
+def test_windows_instance_gets_no_dollar_figure(monkeypatch: pytest.MonkeyPatch) -> None:
+    _ec2_old(monkeypatch)
+    boto3.client("ec2", region_name=REGION).run_instances(
+        ImageId="ami-12c6146b", InstanceType="t3.medium", MinCount=1, MaxCount=1
+    )  # a Windows image in moto
+    assert _run_ec2(cpu=0.0, network=0.0)[0].estimated_savings_usd is None

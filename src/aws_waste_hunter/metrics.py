@@ -61,8 +61,9 @@ def sum_metrics(
     budget: MetricBudget,
     queries: dict[str, tuple[str, str, list[dict[str, str]]]],
     now: datetime | None = None,
+    stat: str = "Sum",
 ) -> dict[str, float]:
-    """Sum of each metric over the lookback window.
+    """Sum of each metric over the lookback window (its peak day when ``stat`` is "Maximum").
 
     ``queries`` maps a caller key to (namespace, metric name, dimensions). A metric with no
     datapoints sums to 0.0 (CloudWatch publishes nothing when there was no activity).
@@ -82,7 +83,7 @@ def sum_metrics(
                 "MetricStat": {
                     "Metric": {"Namespace": ns, "MetricName": name, "Dimensions": dims},
                     "Period": 86400,
-                    "Stat": "Sum",
+                    "Stat": stat,
                 },
                 "ReturnData": True,
             }
@@ -100,7 +101,11 @@ def sum_metrics(
             resp = cw.get_metric_data(**kwargs)
             for res in resp["MetricDataResults"]:
                 key = ids[res["Id"]]
-                totals[key] = totals.get(key, 0.0) + float(sum(res.get("Values", [])))
+                values = [float(v) for v in res.get("Values", [])]
+                if stat == "Maximum":
+                    totals[key] = max([totals.get(key, 0.0), *values])
+                else:
+                    totals[key] = totals.get(key, 0.0) + sum(values)
             token = resp.get("NextToken")
             if not token:
                 break
