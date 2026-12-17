@@ -43,6 +43,18 @@ OFFLINE_LOGS_GB_MONTH = 0.03
 OFFLINE_NAT_GATEWAY_HOURLY = 0.045
 OFFLINE_LB_HOURLY = 0.0225
 OFFLINE_SNAPSHOT_GB_MONTH = 0.05
+OFFLINE_ECR_GB_MONTH = 0.10
+# On-demand Linux $/hour, us-east-1, common types only. Anything else is reported without a
+# dollar figure. shortcut: no live EC2 pricing, add it if this table starts missing real fleets.
+OFFLINE_EC2_HOURLY: dict[str, float] = {
+    "t2.nano": 0.0058, "t2.micro": 0.0116, "t2.small": 0.023, "t2.medium": 0.0464,
+    "t2.large": 0.0928,
+    "t3.nano": 0.0052, "t3.micro": 0.0104, "t3.small": 0.0208, "t3.medium": 0.0416,
+    "t3.large": 0.0832, "t3.xlarge": 0.1664, "t3.2xlarge": 0.3328,
+    "m5.large": 0.096, "m5.xlarge": 0.192, "m5.2xlarge": 0.384, "m5.4xlarge": 0.768,
+    "c5.large": 0.085, "c5.xlarge": 0.17, "c5.2xlarge": 0.34,
+    "r5.large": 0.126, "r5.xlarge": 0.252, "r5.2xlarge": 0.504,
+}  # fmt: skip
 OFFLINE_SOURCE = "offline-us-east-1-list-price"
 
 
@@ -59,6 +71,11 @@ class PriceBook:
     nat_gateway_hourly: float = OFFLINE_NAT_GATEWAY_HOURLY
     lb_hourly: float = OFFLINE_LB_HOURLY
     snapshot_gb_month: float = OFFLINE_SNAPSHOT_GB_MONTH
+    ecr_gb_month: float = OFFLINE_ECR_GB_MONTH
+
+    def ec2_monthly(self, instance_type: str) -> float | None:
+        hourly = OFFLINE_EC2_HOURLY.get(instance_type)
+        return None if hourly is None else round(hourly * HOURS_PER_MONTH, 2)
 
     def ebs_gb_month(self, volume_type: str) -> float:
         return self.ebs.get(volume_type, self.ebs["gp2"])

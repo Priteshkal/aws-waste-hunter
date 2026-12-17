@@ -31,12 +31,15 @@ PORT = 5123
 # prices, so these figures only change if the scanner's price table changes.
 EXPECTED = {
     "ebs-unattached": 3,  # 1000 GiB gp3 + 500 GiB gp3 (us-east-1), 200 GiB gp2 (eu-west-1)
-    "ebs-gp2-to-gp3": 3,  # 2000 GiB gp2 + the root volumes of both instances
+    "ebs-gp2-to-gp3": 4,  # 2000 GiB gp2 + the root volumes of the three instances
     "eip-unassociated": 3,  # 2 in us-east-1, 1 in eu-west-1; one associated EIP must NOT appear
     "nat-idle": 2,  # one per region; a busy gateway must NOT appear
     "lb-idle": 2,  # idle ALB + idle NLB; a busy ALB must NOT appear
     "logs-no-retention": 2,
     "snapshot-old": 1,  # 300 GiB orphan; recent and AMI-backed ones must NOT appear
+    "s3-multipart-stale": 1,  # media-uploads; the clean bucket must NOT appear
+    "ecr-old-images": 1,  # the api repo; worker (tagged only) must NOT appear
+    "ec2-idle": 1,  # a t3.large with no traffic; the two busy instances must NOT appear
     "ami-unused": 1,  # old unlaunched AMI; one behind an instance must NOT appear
 }
 
@@ -71,7 +74,28 @@ def _images(ec2, inst, subnet):
         InstanceId=inst, Name="old-golden-image"
     )  # never launched, and its snapshot is AMI-backed
     used = ec2.create_image(InstanceId=inst, Name="web-base-image")["ImageId"]
-    ec2.run_instances(ImageId=used, MinCount=1, MaxCount=1, SubnetId=subnet)
+    web = ec2.run_instances(ImageId=used, MinCount=1, MaxCount=1, SubnetId=subnet)
+    return web["Instances"][0]["InstanceId"]
+
+
+def _s3_and_ecr(endpoint: str) -> None:
+    """A bucket with a stuck upload, an ECR repo full of untagged images, and clean decoys."""
+    s3 = _client("s3", "us-east-1", endpoint)
+    for name in ("media-uploads", "tidy-bucket"):
+        s3.create_bucket(Bucket=name)
+    s3.create_multipart_upload(Bucket="media-uploads", Key="backup.tar")  # never completed
+    ecr = _client("ecr", "us-east-1", endpoint)
+    for repo in ("api", "worker"):
+        ecr.create_repository(repositoryName=repo)
+    manifest = (
+        '{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json",'
+        '"config":{"mediaType":"x","size":%d,"digest":"sha256:%s"},"layers":[]}'
+    )
+    for i in range(3):  # api: three old untagged images
+        ecr.put_image(repositoryName="api", imageManifest=manifest % (500_000_000, f"{i}" * 64))
+    ecr.put_image(  # worker: only a tagged image, which must stay
+        repositoryName="worker", imageManifest=manifest % (1, "9" * 64), imageTag="v1"
+    )
 
 
 def seed(endpoint: str) -> None:
@@ -112,7 +136,16 @@ def seed(endpoint: str) -> None:
                 busy_lb = elb.create_load_balancer(
                     Name="prod-web-alb", Subnets=subnets, Type="application"
                 )["LoadBalancers"][0]
-                _images(ec2, inst, subnet)
+                web = _images(ec2, inst, subnet)
+                busy_instances = [inst, web]
+                ec2.run_instances(  # idle: no CPU or network datapoints at all
+                    ImageId="ami-1e749f67",
+                    InstanceType="t3.large",
+                    MinCount=1,
+                    MaxCount=1,
+                    SubnetId=subnet,
+                )
+                _s3_and_ecr(endpoint)
                 logs = _client("logs", region, endpoint)
                 logs.create_log_group(logGroupName="/app/payments/prod")
                 logs.create_log_group(logGroupName="/ecs/worker")
@@ -140,6 +173,19 @@ def seed(endpoint: str) -> None:
                 "Value": 5e9,
                 "Unit": "Bytes",
             }
+        ],
+    )
+    cw.put_metric_data(
+        Namespace="AWS/EC2",
+        MetricData=[
+            {
+                "MetricName": "CPUUtilization",
+                "Dimensions": [{"Name": "InstanceId", "Value": i}],
+                "Timestamp": now - timedelta(days=1),
+                "Value": 60.0,
+                "Unit": "Percent",
+            }
+            for i in busy_instances
         ],
     )
     dim = busy_lb["LoadBalancerArn"].split(":loadbalancer/", 1)[1]
