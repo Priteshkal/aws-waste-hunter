@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Priteshkal/aws-waste-hunter/actions/workflows/ci.yml/badge.svg)](https://github.com/Priteshkal/aws-waste-hunter/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/aws-waste-hunter?logo=pypi&logoColor=white)](https://pypi.org/project/aws-waste-hunter/)
-[![Python](https://img.shields.io/pypi/pyversions/aws-waste-hunter?logo=python&logoColor=white)](https://pypi.org/project/aws-waste-hunter/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)](https://pypi.org/project/aws-waste-hunter/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Priteshkal/aws-waste-hunter?logo=github)](https://github.com/Priteshkal/aws-waste-hunter/releases)
 
