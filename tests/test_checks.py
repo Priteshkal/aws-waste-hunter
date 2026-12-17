@@ -6,12 +6,14 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from aws_waste_hunter.checks import _images
+from aws_waste_hunter.checks import _images, ecr_old_images, s3_multipart_stale
 from aws_waste_hunter.checks.ami_unused import UnusedAmis
 from aws_waste_hunter.checks.ebs_gp2 import Gp2ToGp3
 from aws_waste_hunter.checks.ebs_unattached import UnattachedEbsVolumes
+from aws_waste_hunter.checks.ecr_old_images import OldUntaggedEcrImages
 from aws_waste_hunter.checks.eip_unassociated import UnassociatedElasticIps
 from aws_waste_hunter.checks.log_retention import LogGroupsWithoutRetention
+from aws_waste_hunter.checks.s3_multipart_stale import StaleMultipartUploads
 from aws_waste_hunter.checks.snapshot_old import OldSnapshots
 from aws_waste_hunter.pricing import PriceBook
 from aws_waste_hunter.readonly import make_session
@@ -191,3 +193,73 @@ def test_ami_used_by_an_instance_is_not_reported(monkeypatch: pytest.MonkeyPatch
     ec2.run_instances(ImageId=image, MinCount=1, MaxCount=1)
     _old(monkeypatch)
     assert UnusedAmis().run(_session(), REGION, PRICES) == []
+
+
+def _bucket(name: str, region: str = REGION) -> Any:
+    s3 = boto3.client("s3", region_name=region)
+    if region == "us-east-1":
+        s3.create_bucket(Bucket=name)
+    else:
+        s3.create_bucket(
+            Bucket=name,
+            CreateBucketConfiguration={"LocationConstraint": region},  # type: ignore[typeddict-item]
+        )
+    return s3
+
+
+@mock_aws
+def test_stale_multipart_upload_flags_the_bucket_without_a_dollar_figure() -> None:
+    s3 = _bucket("uploads")
+    s3.create_multipart_upload(Bucket="uploads", Key="big.bin")  # moto stamps it 2010
+    _bucket("clean")
+    findings = StaleMultipartUploads().run(_session(), REGION, PRICES)
+    assert [f.resource_id for f in findings] == ["uploads"]
+    assert findings[0].estimated_savings_usd is None and findings[0].confidence == "low"
+
+
+@mock_aws
+def test_recent_multipart_upload_is_not_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    _bucket("uploads").create_multipart_upload(Bucket="uploads", Key="big.bin")
+    monkeypatch.setattr(s3_multipart_stale, "MIN_AGE_DAYS", 100_000)
+    assert StaleMultipartUploads().run(_session(), REGION, PRICES) == []
+
+
+@mock_aws
+def test_multipart_check_only_looks_at_buckets_in_its_own_region() -> None:
+    _bucket("eu-bucket", "eu-west-1").create_multipart_upload(Bucket="eu-bucket", Key="x")
+    assert StaleMultipartUploads().run(_session(), REGION, PRICES) == []
+
+
+_MANIFEST = (
+    '{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json",'
+    '"config":{"mediaType":"x","size":%d,"digest":"sha256:%s"},"layers":[]}'
+)
+
+
+def _push(ecr: Any, repo: str, size: int, digest: str, tag: str | None = None) -> None:
+    kwargs = {"imageTag": tag} if tag else {}
+    ecr.put_image(repositoryName=repo, imageManifest=_MANIFEST % (size, digest), **kwargs)
+
+
+@mock_aws
+def test_old_untagged_images_are_costed_and_tagged_ones_are_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ecr = boto3.client("ecr", region_name=REGION)
+    ecr.create_repository(repositoryName="app")
+    monkeypatch.setattr(ecr_old_images, "MIN_AGE_DAYS", 0)
+    _push(ecr, "app", 1, "a" * 64)  # untagged
+    _push(ecr, "app", 1, "b" * 64, tag="latest")  # tagged: must stay
+    findings = OldUntaggedEcrImages().run(_session(), REGION, PRICES)
+    assert [f.resource_id for f in findings] == ["app"]
+    assert "1 untagged image" in findings[0].reason
+    assert findings[0].confidence == "medium"
+
+
+@mock_aws
+def test_recent_untagged_image_and_empty_repo_are_not_reported() -> None:
+    ecr = boto3.client("ecr", region_name=REGION)
+    ecr.create_repository(repositoryName="app")
+    ecr.create_repository(repositoryName="empty")
+    _push(ecr, "app", 1, "a" * 64)  # pushed just now
+    assert OldUntaggedEcrImages().run(_session(), REGION, PRICES) == []

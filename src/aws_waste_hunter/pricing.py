@@ -43,6 +43,7 @@ OFFLINE_LOGS_GB_MONTH = 0.03
 OFFLINE_NAT_GATEWAY_HOURLY = 0.045
 OFFLINE_LB_HOURLY = 0.0225
 OFFLINE_SNAPSHOT_GB_MONTH = 0.05
+OFFLINE_ECR_GB_MONTH = 0.10
 # On-demand Linux $/hour, us-east-1, common types only. Anything else is reported without a
 # dollar figure. shortcut: no live EC2 pricing, add it if this table starts missing real fleets.
 OFFLINE_EC2_HOURLY: dict[str, float] = {
@@ -70,6 +71,7 @@ class PriceBook:
     nat_gateway_hourly: float = OFFLINE_NAT_GATEWAY_HOURLY
     lb_hourly: float = OFFLINE_LB_HOURLY
     snapshot_gb_month: float = OFFLINE_SNAPSHOT_GB_MONTH
+    ecr_gb_month: float = OFFLINE_ECR_GB_MONTH
 
     def ec2_monthly(self, instance_type: str) -> float | None:
         hourly = OFFLINE_EC2_HOURLY.get(instance_type)

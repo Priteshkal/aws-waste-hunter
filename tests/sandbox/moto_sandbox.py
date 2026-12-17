@@ -37,6 +37,8 @@ EXPECTED = {
     "lb-idle": 2,  # idle ALB + idle NLB; a busy ALB must NOT appear
     "logs-no-retention": 2,
     "snapshot-old": 1,  # 300 GiB orphan; recent and AMI-backed ones must NOT appear
+    "s3-multipart-stale": 1,  # media-uploads; the clean bucket must NOT appear
+    "ecr-old-images": 1,  # the api repo; worker (tagged only) must NOT appear
     "ec2-idle": 1,  # a t3.large with no traffic; the two busy instances must NOT appear
     "ami-unused": 1,  # old unlaunched AMI; one behind an instance must NOT appear
 }
@@ -74,6 +76,26 @@ def _images(ec2, inst, subnet):
     used = ec2.create_image(InstanceId=inst, Name="web-base-image")["ImageId"]
     web = ec2.run_instances(ImageId=used, MinCount=1, MaxCount=1, SubnetId=subnet)
     return web["Instances"][0]["InstanceId"]
+
+
+def _s3_and_ecr(endpoint: str) -> None:
+    """A bucket with a stuck upload, an ECR repo full of untagged images, and clean decoys."""
+    s3 = _client("s3", "us-east-1", endpoint)
+    for name in ("media-uploads", "tidy-bucket"):
+        s3.create_bucket(Bucket=name)
+    s3.create_multipart_upload(Bucket="media-uploads", Key="backup.tar")  # never completed
+    ecr = _client("ecr", "us-east-1", endpoint)
+    for repo in ("api", "worker"):
+        ecr.create_repository(repositoryName=repo)
+    manifest = (
+        '{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json",'
+        '"config":{"mediaType":"x","size":%d,"digest":"sha256:%s"},"layers":[]}'
+    )
+    for i in range(3):  # api: three old untagged images
+        ecr.put_image(repositoryName="api", imageManifest=manifest % (500_000_000, f"{i}" * 64))
+    ecr.put_image(  # worker: only a tagged image, which must stay
+        repositoryName="worker", imageManifest=manifest % (1, "9" * 64), imageTag="v1"
+    )
 
 
 def seed(endpoint: str) -> None:
@@ -123,6 +145,7 @@ def seed(endpoint: str) -> None:
                     MaxCount=1,
                     SubnetId=subnet,
                 )
+                _s3_and_ecr(endpoint)
                 logs = _client("logs", region, endpoint)
                 logs.create_log_group(logGroupName="/app/payments/prod")
                 logs.create_log_group(logGroupName="/ecs/worker")
